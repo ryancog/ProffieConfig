@@ -205,10 +205,6 @@ void doCripple(wxWindow *win, bool checkAsChild) {
             return;
     }
 
-    if (auto *ptr{dynamic_cast<data::Receiver *>(win)}) {
-        ptr->deactivate();
-    }
-
     if (auto *sizer{win->GetSizer()}) {
         doCripple(sizer);
     } else {
@@ -216,6 +212,10 @@ void doCripple(wxWindow *win, bool checkAsChild) {
             doCripple(child);
         }
     }
+
+    // Call deactivate() after any children have been.
+    if (auto *ptr{dynamic_cast<data::Receiver *>(win)})
+        ptr->deactivate();
 }
 
 void doCripple(wxSizerItem *item) {

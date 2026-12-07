@@ -106,16 +106,30 @@ MainMenu::MainMenu(wxWindow* parent) :
 }
 
 MainMenu::~MainMenu() {
+    state::saveState();
+
+    while (not mEditors.empty()) {
+        auto *editor{mEditors.begin()->second};
+
+        // If the editor is only now being destroyed it'll outlive this, so the
+        // binding needs to be removed.
+        maybe_remove_editor(editor);
+
+        editor->Close(true);
+    }
+
     ports::Listener::deactivate();
     pcui::cripple(this);
 }
 
-void MainMenu::removeEditor(EditorWindow *editor) {
+void MainMenu::maybe_remove_editor(wxWindow *win) {
     for (auto it{mEditors.begin()}; it != mEditors.end(); ++it) {
-        if (it->second == editor) {
-            mEditors.erase(it);
-            break;
-        }
+        if (it->second != win)
+            continue;
+
+        win->Unbind(wxEVT_DESTROY, &MainMenu::on_editor_destroy, this);
+        mEditors.erase(it);
+        break;
     }
 }
 
@@ -456,11 +470,6 @@ void MainMenu::bindEvents() {
             return;
         }
 
-        state::saveState();
-
-        for (auto [info, editor] : mEditors)
-            editor->Close(true);
-
         event.Skip();
     });
 
@@ -673,22 +682,21 @@ void MainMenu::on_edit_config(config::Info& info) {
     if (iter == mEditors.end()) {
         auto *editor{new EditorWindow(info)};
 
-        const auto onDestroy{[this, editor](
-            wxWindowDestroyEvent& evt
-        ) {
-            evt.Skip();
-            if (evt.GetEventObject() != editor) return;
-
-            removeEditor(editor);
-        }};
-        editor->Bind(wxEVT_DESTROY, onDestroy);
-
+        editor->Bind(wxEVT_DESTROY, &MainMenu::on_editor_destroy, this);
         mEditors[&info] = editor;
 
         editor->Show();
     } else {
         iter->second->Raise();
     }
+}
+
+void MainMenu::on_editor_destroy(wxWindowDestroyEvent& evt) {
+    evt.Skip();
+
+    // The destroy event may be sent from a destructor rather than from
+    // Destroy(), in which case RTTI for EditorWindow is gone.
+    maybe_remove_editor(static_cast<wxWindow *>(evt.GetEventObject()));
 }
 
 void MainMenu::onApplyConfig() {

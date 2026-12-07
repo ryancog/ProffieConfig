@@ -85,6 +85,10 @@ EditorWindow::EditorWindow(config::Info& info) :
 }
 
 EditorWindow::~EditorWindow() {
+    pcui::cripple(this);
+
+    mInfo.unload();
+
     delete mAnimationTimer;
 }
 
@@ -94,12 +98,18 @@ void EditorWindow::onActivate() {
 }
 
 void EditorWindow::onDeactivate() {
+    mGeneralPage.deinit();
+    mPropsPage.deinit();
+    mPresetsPage.deinit();
+    mBladesPage.deinit();
+
     if (mInjectionDlg) {
         pcui::cripple(mInjectionDlg);
         mInjectionDlg->CallAfter([dlg=mInjectionDlg] {
             dlg->Destroy();
         });
     }
+
     if (m_find_dlg) {
         pcui::cripple(m_find_dlg);
         m_find_dlg->CallAfter([dlg=m_find_dlg] {
@@ -275,21 +285,12 @@ void EditorWindow::onCanRedo() {
 void EditorWindow::onClose(wxCloseEvent& evt) {
     evt.Skip();
 
-    defer {
-        if (not evt.GetVeto()) {
-            pcui::cripple(this);
-            mGeneralPage.deinit();
-            mPropsPage.deinit();
-            mPresetsPage.deinit();
-            mBladesPage.deinit();
-            mInfo.unload();
-        }
-    };
-
-    if (not evt.CanVeto()) return;
+    if (not evt.CanVeto())
+        return;
 
     auto isSaved{pcui::guiDataContext(mInfo.config()->isSaved())};
-    if (isSaved.val()) return;
+    if (isSaved.val())
+        return;
 
     auto name{pcui::guiDataContext(mInfo.name())};
 

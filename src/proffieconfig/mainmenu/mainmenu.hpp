@@ -55,7 +55,7 @@ struct MainMenu : pcui::Frame, data::Receiver, ports::Listener {
     MainMenu(wxWindow * = nullptr);
     ~MainMenu() override;
 
-    void removeEditor(EditorWindow *);
+    void maybe_remove_editor(wxWindow *);
 
     static MainMenu* instance;
 
@@ -76,6 +76,7 @@ private:
     );
     void on_remove_config(config::Info&);
     void on_edit_config(config::Info&);
+    void on_editor_destroy(wxWindowDestroyEvent&);
 
     void onApplyConfig();
     void onOpenSerial();
