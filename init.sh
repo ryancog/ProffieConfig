@@ -1,12 +1,14 @@
-#!/bin/bash
+#!/bin/zsh
 # ProffieConfig, All-In-One Proffieboard Management Utility
 # Copyright (C) 2024-2026 Ryan Ogurek
+set -euo pipefail
+IFS=$'\n\t'
 
 ROOT_DIR=`dirname -- \` readlink -f -- "$0" \``
 cd $ROOT_DIR
 
 echo "Detecting platform..."
-if [ "$OSTYPE" == "linux-gnu" ]; then
+if [[ "$OSTYPE" == "linux-gnu" ]]; then
     BUILD_PLATFORM=linux
 elif [[ "$OSTYPE" == "darwin"* ]]; then
     BUILD_PLATFORM=macOS
@@ -16,21 +18,28 @@ else
 fi
 echo "Platform: ${BUILD_PLATFORM}"
 
-if [ "$1" == "--CROSS_WIN32" ]; then
+zparseopts -D -E -F -- \
+    -CROSS_WIN32=flag_cross_win32
+
+if (( $#flag_cross_win32 )); then
     TARGET_PLATFORM=win32
 else
     TARGET_PLATFORM=${BUILD_PLATFORM}
 fi
-if [ "${TARGET_PLATFORM}" != "${BUILD_PLATFORM}" ]; then echo "Target Platform: ${TARGET_PLATFORM}"; fi
 
-if [ "${TARGET_PLATFORM}" == "macOS" ]; then
+if [[ "${TARGET_PLATFORM}" != "${BUILD_PLATFORM}" ]]; then
+    echo "Target Platform: ${TARGET_PLATFORM}"
+fi
+
+if [[ "${TARGET_PLATFORM}" == "macOS" ]]; then
     export CXXFLAGS="-mmacosx-version-min=11.0"
     export CFLAGS="-mmacosx-version-min=11.0"
     export LDFLAGS="-mmacosx-version-min=11.0"
 fi
 
 check_exec() {
-    if [ ! -z "$2" ] && [ "$BUILD_PLATFORM" != "$2" ]; then
+    platform=${2:-}
+    if [ ! -z "$platform" ] && [[ "$BUILD_PLATFORM" != "$platform" ]]; then
         return
     fi
 
@@ -43,11 +52,11 @@ check_exec() {
 # Linux, macOS, Windows
 SWITCH_VAL=""
 platform_switch() {
-    if [ "$TARGET_PLATFORM" == "linux" ]; then
+    if [[ "$TARGET_PLATFORM" == "linux" ]]; then
         SWITCH_VAL=$1
-    elif [ "$TARGET_PLATFORM" == "macOS" ]; then
+    elif [[ "$TARGET_PLATFORM" == "macOS" ]]; then
         SWITCH_VAL=$2
-    elif [ "$TARGET_PLATFORM" == "win32" ]; then
+    elif [[ "$TARGET_PLATFORM" == "win32" ]]; then
         SWITCH_VAL=$3
     fi
 }
@@ -94,7 +103,7 @@ patch_rpaths() {
         fi
     }
 
-    if [ "$TARGET_PLATFORM" == "linux" ]; then
+    if [[ "$TARGET_PLATFORM" == "linux" ]]; then
         switch_to_lib_dir
 
         RENAME_KEY='s/\(lib.*\)-.*/\1.so/p'
@@ -111,7 +120,7 @@ patch_rpaths() {
                 rm $lib
             fi
         done
-    elif [ "$TARGET_PLATFORM" == "macOS" ]; then
+    elif [[ "$TARGET_PLATFORM" == "macOS" ]]; then
         switch_to_lib_dir
 
         # set install_name of libs correctly
@@ -121,7 +130,7 @@ patch_rpaths() {
 
         RENAME_KEY='s/.*\/\(lib[A-Za-z\_]*\).*/\1.dylib/p'
         WX_LIBNAMES=`ls -1 | grep '.*\.dylib$'`
-        for lib in ${WX_LIBNAMES}; do
+        for lib in ${=WX_LIBNAMES}; do
             if ! [ -L $lib ]; then
                 NEWNAME=`otool -D ${lib} | sed -n 2$RENAME_KEY`
                 mv -f ${lib} $NEWNAME
@@ -134,7 +143,7 @@ patch_rpaths() {
                 rm ${lib}
             fi
         done
-    elif [ "$TARGET_PLATFORM" == "win32" ]; then
+    elif [[ "$TARGET_PLATFORM" == "win32" ]]; then
         cd "${WX_INSTALL_PREFIX}-shared/bin"
 
         RENAME_KEY='s/\(wx.*\)[0-9]\{3\}u\(.*\)_gcc_win32\.dll/\1u\2.dll/p'
@@ -178,10 +187,10 @@ if [ -d $SWITCH_VAL ]; then
     echo "Tomcrypt already built, skipping! (Remove 'build' directory to reset)"
 else
     unset CROSS_COMPILE
-    if [ "$TARGET_PLATFORM" == "win32" ]; then
-        if [ "$BUILD_PLATFORM" == "linux" ]; then
+    if [[ "$TARGET_PLATFORM" == "win32" ]]; then
+        if [[ "$BUILD_PLATFORM" == "linux" ]]; then
             export CROSS_COMPILE=x86_64-w64-mingw32-
-        elif [ "$BUILD_PLATFORM" == "macOS" ]; then
+        elif [[ "$BUILD_PLATFORM" == "macOS" ]]; then
             export CROSS_COMPILE=x86_64-w64-mingw32-
             BUILD_FLAGS="CC=\"x86_64-w64-mingw32-gcc -maes\""
         fi
@@ -189,13 +198,13 @@ else
 
     # make clean &> /dev/null
 
-    if [ "$TARGET_PLATFORM" == "win32" ]; then
+    if [[ "$TARGET_PLATFORM" == "win32" ]]; then
         export LDFLAGS="-static-libstdc++ -static-libgcc"
     fi
 
     OLD_LDFLAGS=$LDFLAGS
     export LDFLAGS="${OLD_LDFLAGS} -s"
-    if [ "$TARGET_PLATFORM" == "macOS" ]; then
+    if [[ "$TARGET_PLATFORM" == "macOS" ]]; then
         do_with_log \
             "Building shared (x86)" \
             "make -f makefile.shared -j`num_proc` CC=\"clang -maes -target x86_64-apple-darwin\"" \
@@ -221,7 +230,7 @@ else
     fi
     export LDFLAGS=$OLD_LDFLAGS
 
-    if [ "$TARGET_PLATFORM" == "macOS" ]; then
+    if [[ "$TARGET_PLATFORM" == "macOS" ]]; then
         do_with_log \
             "Building static (x86)" \
             "make -j`num_proc` CC=\"clang -maes -arch x86_64\"" \
@@ -247,14 +256,14 @@ else
     fi
 
     mkdir -p $SWITCH_VAL
-    if [ "$TARGET_PLATFORM" == "win32" ]; then
+    if [[ "$TARGET_PLATFORM" == "win32" ]]; then
         unset CROSS_COMPILE
         mv tomcrypt.dll build-win32/tomcrypt.dll
         mv libtomcrypt.a build-win32/libtomcrypt.a
-    elif [ "$TARGET_PLATFORM" == "linux" ]; then
+    elif [[ "$TARGET_PLATFORM" == "linux" ]]; then
         mv libtomcrypt.so build-linux/libtomcrypt.so
         mv libtomcrypt.a build-linux/libtomcrypt.a
-    elif [ "$TARGET_PLATFORM" == "macOS" ]; then
+    elif [[ "$TARGET_PLATFORM" == "macOS" ]]; then
         mv libtomcrypt.dylib build-macOS/libtomcrypt.dylib
         mv libtomcrypt.a build-macOS/libtomcrypt.a
         echo "    Patching tomcrypt lib with @rpath..."
@@ -307,20 +316,20 @@ WX_FLAGS+='--without-opengl --without-expat --disable-html --disable-propgrid '
 WX_FLAGS+='--disable-aui --disable-xrc --disable-richtext --disable-webview '
 WX_FLAGS+='--disable-debugreport '
 
-if [ "$TARGET_PLATFORM" == "linux" ]; then
+if [[ "$TARGET_PLATFORM" == "linux" ]]; then
     WX_HOST='x86_64-linux'
     WX_PLATFORM_FLAGS='--with-gtk=3'
-elif [ "$TARGET_PLATFORM" == "macOS" ]; then
+elif [[ "$TARGET_PLATFORM" == "macOS" ]]; then
     WX_HOST='x86_64-apple-darwin --enable-universal_binary=x86_64,arm64 --with-macosx-version-min=11.0'
     # I'm not sure why curl is a default on macOS, that seems silly, but
     # explicitly disable it... it pulls in external (non-standard system)
     # libraries.
     WX_PLATFORM_FLAGS='--with-osx --without-libcurl'
-elif [ "$TARGET_PLATFORM" == "win32" ]; then
-    if [ "$BUILD_PLATFORM" == "linux" ]; then
+elif [[ "$TARGET_PLATFORM" == "win32" ]]; then
+    if [[ "$BUILD_PLATFORM" == "linux" ]]; then
         export LDFLAGS="-static-libstdc++ -static-libgcc"
         WX_HOST='x86_64-w64-mingw32'
-    elif [ "$BUILD_PLATFORM" == "macOS" ]; then
+    elif [[ "$BUILD_PLATFORM" == "macOS" ]]; then
         # winpthread dll.a cannot exist because macOS MinGW is stupid.
         # This is probably a skill issue on my part but I refuse to fix it.
         export LDFLAGS="-static-libstdc++ -static-libgcc"
@@ -330,19 +339,17 @@ elif [ "$TARGET_PLATFORM" == "win32" ]; then
     export VENDOR=win32
 fi
 
-if [ "$BUILD_PLATFORM" == "linux" ]; then
+if [[ "$BUILD_PLATFORM" == "linux" ]]; then
     WX_BUILD='x86_64-linux'
-elif [ "$BUILD_PLATFORM" == "macOS" ]; then
+elif [[ "$BUILD_PLATFORM" == "macOS" ]]; then
     WX_BUILD='x86_64-apple-darwin'
 fi
 
 WX_BUILD_DIR=build-$TARGET_PLATFORM
 
-if [ -d install-${TARGET_PLATFORM}-static ]; then
-    echo "    wxWidgets static already built, skipping! (Remove install-${TARGET_PLATFORM}-static to reset)"
+if [ -d $WX_BUILD_DIR-static ]; then
+    echo "    Static already configured, remove $WX_BUILD_DIR-static to reset"
 else
-    # rm -rf $WX_BUILD_DIR-static
-    # rm -rf $WX_INSTALL_PREFIX-static
     mkdir -p $WX_BUILD_DIR-static
     cd $WX_BUILD_DIR-static
 
@@ -350,6 +357,14 @@ else
         "Configuring static" \
         "../configure --prefix=$WX_INSTALL_PREFIX-static --host=$WX_HOST --build=$WX_BUILD --disable-shared $WX_FLAGS $WX_PLATFORM_FLAGS" \
         configure
+
+    cd ..
+fi
+
+if [ -d install-${TARGET_PLATFORM}-static ]; then
+    echo "    Static already built/installed, remove install-${TARGET_PLATFORM}-static to reset"
+else
+    cd $WX_BUILD_DIR-static
 
     do_with_log \
         "Building static" \
@@ -364,11 +379,9 @@ else
     cd ..
 fi
 
-if [ -d install-${TARGET_PLATFORM}-shared ]; then
-    echo "    wxWidgets shared already built, skipping! (Remove install-${TARGET_PLATFORM}-shared to reset)"
+if [ -d $WX_BUILD_DIR-shared ]; then
+    echo "    Shared already configured, remove $WX_BUILD_DIR-shared to reset"
 else
-    # rm -rf $WX_BUILD_DIR-shared
-    # rm -rf $WX_INSTALL_PREFIX-shared
     mkdir -p $WX_BUILD_DIR-shared
     cd $WX_BUILD_DIR-shared
 
@@ -376,6 +389,14 @@ else
         "Configuring shared" \
         "../configure --prefix=$WX_INSTALL_PREFIX-shared --host=$WX_HOST --build=$WX_BUILD --enable-shared $WX_FLAGS $WX_PLATFORM_FLAGS" \
         configure
+
+    cd ..
+fi
+
+if [ -d install-${TARGET_PLATFORM}-shared ]; then
+    echo "    Shared already built/installed, remove install-${TARGET_PLATFORM}-shared to reset"
+else
+    cd $WX_BUILD_DIR-shared
 
     do_with_log \
         "Building shared" \
@@ -405,7 +426,7 @@ else
     mkdir -p build-$TARGET_PLATFORM
     cd build-$TARGET_PLATFORM
 
-    if [ "$TARGET_PLATFORM" == "win32" ]; then
+    if [[ "$TARGET_PLATFORM" == "win32" ]]; then
         export LDFLAGS="-static-libstdc++ -static-libgcc"
     fi
 
